@@ -84,6 +84,20 @@ def list_statuses() -> dict:
 
 
 @mcp.tool()
+def refresh_statuses() -> dict:
+    """Re-fetch the live status list from CodebaseHQ and rewrite .codebase/ids.json.
+
+    ids.json is a one-time snapshot with no automatic refresh path, so it
+    silently drifts as statuses are added, renamed, or reordered on the
+    project's Kanban board - update_ticket_status() then rejects real status
+    names it doesn't know about. Call this whenever list_statuses() looks
+    incomplete (e.g. missing a status you can see on the board), or after a
+    project's ticket workflow changes. Returns the refreshed name -> id map.
+    """
+    return _client().refresh_statuses()
+
+
+@mcp.tool()
 def add_ticket_note(ticket_id: int, note: str) -> dict:
     """Add a comment/note to a ticket without changing its status."""
     return _client().add_note(ticket_id, note)

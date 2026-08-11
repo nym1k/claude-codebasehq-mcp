@@ -205,6 +205,31 @@ class CodebaseClient:
     def list_statuses(self) -> dict:
         return self.cp.statuses
 
+    def refresh_statuses(self) -> dict:
+        """Re-fetch the live status list from CodebaseHQ and rewrite ids.json.
+
+        `.codebase/ids.json` is a hand-populated, one-time snapshot with no
+        automatic refresh path - it silently drifts as statuses are added,
+        renamed, or reordered on the project's Kanban board. This re-syncs it
+        from the one place that can't go stale: the API itself.
+        """
+        data = self._request("GET", "/tickets/statuses") or []
+        statuses = {
+            item["ticketing_status"]["name"]: item["ticketing_status"]["id"]
+            for item in data
+        }
+
+        ids_path = self.cp.codebase_dir / "ids.json"
+        existing = {}
+        if ids_path.is_file():
+            existing = json.loads(ids_path.read_text())
+        existing["project"] = self.cp.project
+        existing["statuses"] = statuses
+        ids_path.write_text(json.dumps(existing, indent=2) + "\n")
+
+        self.cp.statuses = statuses
+        return statuses
+
     # ── Writes ───────────────────────────────────────────────────────────────
     # Both go through the notes endpoint - CodebaseHQ has no separate
     # ticket-update route. A status change is a note with a `changes` block.
