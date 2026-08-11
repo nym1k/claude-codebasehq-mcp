@@ -1,0 +1,236 @@
+"""
+Thin client for the CodebaseHQ ticket API.
+
+Credentials and project resolution deliberately mirror the existing
+`.codebase/sync.py` convention already used in wcmc repos, so both tools
+read the same two files and never drift out of sync:
+
+  ~/.codebasehq      - CODEBASE_ACCOUNT, CODEBASE_USERNAME, CODEBASE_API_KEY (global)
+  .codebase/config   - CODEBASE_PROJECT (per-project)
+  .codebase/ids.json - status/priority/category name -> id, if present
+
+Ticket status changes go through the same endpoint as adding a note
+(`POST /{project}/tickets/{id}/notes`) with a `changes.status_id` field in
+the body. CodebaseHQ has no separate PUT-to-update-status endpoint - an
+earlier ad hoc script guessed one and got a silent 404 while the note POST
+itself succeeded, which is what update_ticket_status() below is written to
+avoid: it verifies the status actually changed by re-reading the ticket
+after the write, rather than trusting a 2xx on the note POST.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+API_BASE = "https://api3.codebasehq.com"
+
+
+class CodebaseConfigError(RuntimeError):
+    """Missing or unresolvable credentials/project config."""
+
+
+class CodebaseAPIError(RuntimeError):
+    """A non-2xx response from the CodebaseHQ API."""
+
+    def __init__(self, method: str, url: str, status: int, body: str):
+        self.method = method
+        self.url = url
+        self.status = status
+        self.body = body
+        super().__init__(f"{method} {url} -> {status}: {body[:300]}")
+
+
+def _load_env_file(path: Path) -> dict:
+    env = {}
+    try:
+        for line in path.read_text().splitlines():
+            line = line.strip()
+            if "=" in line and not line.startswith("#"):
+                k, v = line.split("=", 1)
+                env[k.strip()] = v.strip()
+    except FileNotFoundError:
+        pass
+    return env
+
+
+def _find_codebase_dir(start: Path) -> Path | None:
+    """Walk upward from `start` looking for a `.codebase/config` file."""
+    current = start.resolve()
+    for candidate in (current, *current.parents):
+        if (candidate / ".codebase" / "config").is_file():
+            return candidate / ".codebase"
+    return None
+
+
+@dataclass
+class CodebaseProject:
+    account: str
+    username: str
+    api_key: str
+    project: str
+    codebase_dir: Path
+    statuses: dict  # name -> id, from ids.json if present
+
+    @property
+    def auth_header(self) -> str:
+        creds = base64.b64encode(
+            f"{self.account}/{self.username}:{self.api_key}".encode()
+        ).decode()
+        return f"Basic {creds}"
+
+    def status_id(self, status_name: str) -> int:
+        try:
+            return self.statuses[status_name]
+        except KeyError:
+            known = ", ".join(sorted(self.statuses)) or "(none loaded - no ids.json)"
+            raise ValueError(
+                f"Unknown status {status_name!r}. Known statuses: {known}"
+            ) from None
+
+
+def resolve_project(cwd: str | os.PathLike | None = None) -> CodebaseProject:
+    cwd = Path(cwd or os.getcwd())
+    codebase_dir = _find_codebase_dir(cwd)
+    if codebase_dir is None:
+        raise CodebaseConfigError(
+            f"No .codebase/config found in {cwd} or any parent directory. "
+            "Run this from inside a repo that has CodebaseHQ set up."
+        )
+
+    global_creds_path = Path.home() / ".codebasehq"
+    env = _load_env_file(global_creds_path)
+    env.update(_load_env_file(codebase_dir / "config"))
+
+    missing = [
+        k for k in ("CODEBASE_ACCOUNT", "CODEBASE_USERNAME", "CODEBASE_API_KEY", "CODEBASE_PROJECT")
+        if k not in env
+    ]
+    if missing:
+        raise CodebaseConfigError(
+            f"Missing credentials: {', '.join(missing)}. "
+            f"Checked {global_creds_path} and {codebase_dir / 'config'}."
+        )
+
+    statuses = {}
+    ids_path = codebase_dir / "ids.json"
+    if ids_path.is_file():
+        statuses = json.loads(ids_path.read_text()).get("statuses", {})
+
+    return CodebaseProject(
+        account=env["CODEBASE_ACCOUNT"],
+        username=env["CODEBASE_USERNAME"],
+        api_key=env["CODEBASE_API_KEY"],
+        project=env["CODEBASE_PROJECT"],
+        codebase_dir=codebase_dir,
+        statuses=statuses,
+    )
+
+
+class CodebaseClient:
+    def __init__(self, cp: CodebaseProject):
+        self.cp = cp
+
+    def _request(self, method: str, path: str, body: dict | None = None, retries: int = 3):
+        url = f"{API_BASE}/{self.cp.project}{path}"
+        data = json.dumps(body).encode() if body is not None else None
+        headers = {
+            "Accept": "application/json",
+            "Authorization": self.cp.auth_header,
+        }
+        if data is not None:
+            headers["Content-Type"] = "application/json"
+
+        last_err = None
+        for attempt in range(retries):
+            req = urllib.request.Request(url, data=data, headers=headers, method=method)
+            try:
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    raw = r.read()
+                    return json.loads(raw) if raw else None
+            except urllib.error.HTTPError as e:
+                # Don't retry on 4xx - it's not going to fix itself.
+                raise CodebaseAPIError(method, url, e.code, e.read().decode(errors="replace")) from None
+            except Exception as e:  # noqa: BLE001 - network hiccups, worth a retry
+                last_err = e
+                if attempt < retries - 1:
+                    time.sleep(1)
+        raise last_err
+
+    # ── Reads ────────────────────────────────────────────────────────────────
+
+    def list_tickets(self, status: str | None = None, assignee: str | None = None) -> list[dict]:
+        out = []
+        page = 1
+        while True:
+            data = self._request("GET", f"/tickets?page={page}") or []
+            if not data:
+                break
+            out.extend(item["ticket"] for item in data)
+            if len(data) < 20:
+                break
+            page += 1
+        if status:
+            out = [t for t in out if t.get("status", {}).get("name") == status]
+        if assignee:
+            out = [t for t in out if t.get("assignee") == assignee]
+        return out
+
+    def get_ticket(self, ticket_id: int) -> dict:
+        data = self._request("GET", f"/tickets/{ticket_id}")
+        ticket = data["ticket"] if data and "ticket" in data else data
+
+        # CodebaseHQ doesn't store the description on the ticket resource -
+        # it's the oldest entry on the notes endpoint (the comment added when
+        # the ticket was filed). Fetch it and surface it as `description` so
+        # callers don't have to know this quirk.
+        notes = self.get_notes(ticket_id)
+        if ticket is not None:
+            ticket["notes"] = notes
+            ticket["description"] = notes[0]["content"] if notes else None
+        return ticket
+
+    def get_notes(self, ticket_id: int) -> list[dict]:
+        data = self._request("GET", f"/tickets/{ticket_id}/notes") or []
+        notes = [item["ticket_note"] if "ticket_note" in item else item for item in data]
+        notes.sort(key=lambda n: n.get("created_at") or "")
+        return notes
+
+    def list_statuses(self) -> dict:
+        return self.cp.statuses
+
+    # ── Writes ───────────────────────────────────────────────────────────────
+    # Both go through the notes endpoint - CodebaseHQ has no separate
+    # ticket-update route. A status change is a note with a `changes` block.
+
+    def add_note(self, ticket_id: int, content: str) -> dict:
+        return self._request(
+            "POST", f"/tickets/{ticket_id}/notes", {"ticket_note": {"content": content}}
+        )
+
+    def update_ticket_status(self, ticket_id: int, status_name: str, note: str) -> dict:
+        status_id = self.cp.status_id(status_name)
+        self._request(
+            "POST",
+            f"/tickets/{ticket_id}/notes",
+            {"ticket_note": {"content": note, "changes": {"status_id": status_id}}},
+        )
+        # Verify rather than trust - a 2xx here previously masked a status
+        # change that silently didn't happen.
+        updated = self.get_ticket(ticket_id)
+        actual_status = updated.get("status", {}).get("name")
+        if actual_status != status_name:
+            raise CodebaseAPIError(
+                "POST",
+                f"{API_BASE}/{self.cp.project}/tickets/{ticket_id}/notes",
+                200,
+                f"Note posted but status is {actual_status!r}, not {status_name!r} - "
+                "the write did not take effect as expected.",
+            )
+        return updated

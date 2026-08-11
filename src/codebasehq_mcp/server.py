@@ -1,0 +1,113 @@
+"""
+MCP server exposing CodebaseHQ ticket operations over stdio.
+
+Project (which repo's tickets) is resolved from the server process's cwd,
+same convention Serena uses (`--project-from-cwd`): Claude Code launches
+stdio MCP servers with cwd set to wherever the session's repo is, so this
+walks upward from there looking for `.codebase/config`.
+"""
+
+from __future__ import annotations
+
+import importlib
+
+from mcp.server.fastmcp import FastMCP
+
+from . import client as _client_module
+
+mcp = FastMCP("codebasehq")
+
+
+def _client():
+    # Reload client.py from disk on every call, so edits made mid-session
+    # (fixing a bug, adding a field) take effect on the next tool call
+    # instead of requiring a full session restart - this process is a
+    # long-lived stdio subprocess that would otherwise keep running the
+    # version of the module it started with.
+    #
+    # Note: reload() mints brand new class objects each time, so any code
+    # that catches exceptions raised by this module must reference them via
+    # `_client_module.SomeError` (looked up fresh at catch time), never via
+    # a name imported once at the top of this file - a stale static import
+    # will stop matching after the very next reload.
+    try:
+        importlib.reload(_client_module)
+    except Exception as e:
+        raise RuntimeError(f"client.py failed to reload (syntax error?): {e}") from e
+    try:
+        return _client_module.CodebaseClient(_client_module.resolve_project())
+    except _client_module.CodebaseConfigError as e:
+        raise RuntimeError(str(e)) from None
+
+
+@mcp.tool()
+def list_tickets(status: str | None = None, assignee: str | None = None) -> list[dict]:
+    """List tickets for the current project, optionally filtered by status name or assignee.
+
+    Use list_statuses() first if you need to know the exact status name to filter on.
+    Returns id, summary, status, priority, assignee for each ticket (not full descriptions).
+    """
+    tickets = _client().list_tickets(status=status, assignee=assignee)
+    return [
+        {
+            "id": t.get("ticket_id"),
+            "summary": t.get("summary"),
+            "status": t.get("status", {}).get("name"),
+            "priority": t.get("priority", {}).get("name"),
+            "assignee": t.get("assignee"),
+        }
+        for t in tickets
+    ]
+
+
+@mcp.tool()
+def get_ticket(ticket_id: int) -> dict:
+    """Get the full details of a single ticket, including its description.
+
+    CodebaseHQ stores the description as the oldest note on the ticket
+    (the comment added when it was filed), not as a field on the ticket
+    resource itself - this fetches that note and adds it as `description`.
+    The full note history is also included under `notes`.
+    """
+    return _client().get_ticket(ticket_id)
+
+
+@mcp.tool()
+def list_statuses() -> dict:
+    """List the valid status names for this project and their internal ids.
+
+    Always call this before update_ticket_status() if you're not certain the
+    status name you have in mind is spelled exactly as CodebaseHQ has it -
+    status changes are rejected client-side if the name doesn't match one of these.
+    """
+    return _client().list_statuses()
+
+
+@mcp.tool()
+def add_ticket_note(ticket_id: int, note: str) -> dict:
+    """Add a comment/note to a ticket without changing its status."""
+    return _client().add_note(ticket_id, note)
+
+
+@mcp.tool()
+def update_ticket_status(ticket_id: int, status: str, note: str) -> dict:
+    """Change a ticket's status, with a required note explaining why.
+
+    `status` must exactly match one of the names from list_statuses(). The
+    change is verified by re-reading the ticket afterward; if CodebaseHQ
+    accepted the write but the status didn't actually change, this raises
+    rather than reporting success.
+    """
+    client = _client()
+    try:
+        return client.update_ticket_status(ticket_id, status, note)
+    except _client_module.CodebaseAPIError as e:
+        raise RuntimeError(str(e)) from None
+
+
+def main() -> None:
+    mcp.run(transport="stdio")
+
+
+if __name__ == "__main__":
+    main()
