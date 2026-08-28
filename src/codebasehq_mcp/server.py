@@ -98,6 +98,24 @@ def refresh_statuses() -> dict:
 
 
 @mcp.tool()
+def list_users() -> list[dict]:
+    """List all users on the account, with their ids, usernames, and names.
+
+    Use this to resolve a username to the assignee_id that assign_ticket()
+    needs - CodebaseHQ takes an id, not a username, when assigning a ticket.
+    This is account-wide, not project-scoped (CodebaseHQ has no per-project
+    users endpoint).
+    """
+    return _client().list_users()
+
+
+@mcp.tool()
+def list_milestones() -> list[dict]:
+    """List milestones for the current project, with their ids, names, and status."""
+    return _client().list_milestones()
+
+
+@mcp.tool()
 def add_ticket_note(ticket_id: int, note: str) -> dict:
     """Add a comment/note to a ticket without changing its status."""
     return _client().add_note(ticket_id, note)

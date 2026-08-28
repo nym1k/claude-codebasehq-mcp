@@ -137,8 +137,10 @@ class CodebaseClient:
     def __init__(self, cp: CodebaseProject):
         self.cp = cp
 
-    def _request(self, method: str, path: str, body: dict | None = None, retries: int = 3):
-        url = f"{API_BASE}/{self.cp.project}{path}"
+    def _request(
+        self, method: str, path: str, body: dict | None = None, retries: int = 3, scoped: bool = True
+    ):
+        url = f"{API_BASE}/{self.cp.project}{path}" if scoped else f"{API_BASE}{path}"
         data = json.dumps(body).encode() if body is not None else None
         headers = {
             "Accept": "application/json",
@@ -229,6 +231,20 @@ class CodebaseClient:
 
         self.cp.statuses = statuses
         return statuses
+
+    def list_users(self) -> list[dict]:
+        """List all users on the account (not project-scoped - CodebaseHQ has no
+        per-project users endpoint, so this returns everyone on the account).
+
+        Needed to resolve a username to the assignee_id that assign_ticket()
+        actually wants.
+        """
+        data = self._request("GET", "/users", scoped=False) or []
+        return [item["user"] if "user" in item else item for item in data]
+
+    def list_milestones(self) -> list[dict]:
+        data = self._request("GET", "/milestones") or []
+        return [item["milestone"] if "milestone" in item else item for item in data]
 
     # ── Writes ───────────────────────────────────────────────────────────────
     # Both go through the notes endpoint - CodebaseHQ has no separate
