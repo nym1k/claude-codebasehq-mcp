@@ -77,6 +77,7 @@ class CodebaseProject:
     project: str
     codebase_dir: Path
     statuses: dict  # name -> id, from ids.json if present
+    ticket_types: dict  # name -> id, from ids.json if present
 
     @property
     def auth_header(self) -> str:
@@ -92,6 +93,15 @@ class CodebaseProject:
             known = ", ".join(sorted(self.statuses)) or "(none loaded - no ids.json)"
             raise ValueError(
                 f"Unknown status {status_name!r}. Known statuses: {known}"
+            ) from None
+
+    def ticket_type_id(self, ticket_type_name: str) -> int:
+        try:
+            return self.ticket_types[ticket_type_name]
+        except KeyError:
+            known = ", ".join(sorted(self.ticket_types)) or "(none loaded - no ids.json)"
+            raise ValueError(
+                f"Unknown ticket type {ticket_type_name!r}. Known ticket types: {known}"
             ) from None
 
 
@@ -119,9 +129,12 @@ def resolve_project(cwd: str | os.PathLike | None = None) -> CodebaseProject:
         )
 
     statuses = {}
+    ticket_types = {}
     ids_path = codebase_dir / "ids.json"
     if ids_path.is_file():
-        statuses = json.loads(ids_path.read_text()).get("statuses", {})
+        cached = json.loads(ids_path.read_text())
+        statuses = cached.get("statuses", {})
+        ticket_types = cached.get("ticket_types", {})
 
     return CodebaseProject(
         account=env["CODEBASE_ACCOUNT"],
@@ -130,6 +143,7 @@ def resolve_project(cwd: str | os.PathLike | None = None) -> CodebaseProject:
         project=env["CODEBASE_PROJECT"],
         codebase_dir=codebase_dir,
         statuses=statuses,
+        ticket_types=ticket_types,
     )
 
 
@@ -232,6 +246,31 @@ class CodebaseClient:
         self.cp.statuses = statuses
         return statuses
 
+    def list_ticket_types(self) -> dict:
+        return self.cp.ticket_types
+
+    def refresh_ticket_types(self) -> dict:
+        """Re-fetch the live ticket-type list from CodebaseHQ and rewrite
+        ids.json, mirroring refresh_statuses() above - same staleness problem,
+        same fix.
+        """
+        data = self._request("GET", "/tickets/types") or []
+        ticket_types = {
+            item["ticketing_type"]["name"]: item["ticketing_type"]["id"]
+            for item in data
+        }
+
+        ids_path = self.cp.codebase_dir / "ids.json"
+        existing = {}
+        if ids_path.is_file():
+            existing = json.loads(ids_path.read_text())
+        existing["project"] = self.cp.project
+        existing["ticket_types"] = ticket_types
+        ids_path.write_text(json.dumps(existing, indent=2) + "\n")
+
+        self.cp.ticket_types = ticket_types
+        return ticket_types
+
     def list_users(self) -> list[dict]:
         """List all users on the account (not project-scoped - CodebaseHQ has no
         per-project users endpoint, so this returns everyone on the account).
@@ -325,3 +364,39 @@ class CodebaseClient:
                 "the write did not take effect as expected.",
             )
         return updated
+
+    def create_ticket(
+        self,
+        summary: str,
+        description: str | None = None,
+        ticket_type: str | None = None,
+        status: str | None = None,
+    ) -> dict:
+        payload: dict[str, str | int] = {"summary": summary}
+        if description is not None:
+            payload["description"] = description
+        if ticket_type is not None:
+            # Validates the name against the real per-project type list before
+            # sending anything - CodebaseHQ's create endpoint silently falls
+            # back to the project's default type for an unrecognized name
+            # instead of erroring, so an unvalidated typo (or a type name from
+            # a different project) would otherwise create the wrong ticket
+            # type with no indication anything was off.
+            self.cp.ticket_type_id(ticket_type)
+            payload["ticket_type"] = ticket_type
+        if status is not None:
+            payload["status_id"] = self.cp.status_id(status)
+        data = self._request("POST", "/tickets", {"ticket": payload})
+        ticket = data["ticket"] if data and "ticket" in data else data
+
+        if ticket_type is not None:
+            actual_type = (ticket or {}).get("type", {}).get("name")
+            if actual_type != ticket_type:
+                raise CodebaseAPIError(
+                    "POST",
+                    f"{API_BASE}/{self.cp.project}/tickets",
+                    200,
+                    f"Ticket created but type is {actual_type!r}, not {ticket_type!r} - "
+                    "the write did not take effect as expected.",
+                )
+        return ticket

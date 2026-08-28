@@ -98,6 +98,31 @@ def refresh_statuses() -> dict:
 
 
 @mcp.tool()
+def list_ticket_types() -> dict:
+    """List the valid ticket type names for this project and their internal ids.
+
+    Ticket types are project-specific (this project's list is not the same as
+    another project's) - always call this before create_ticket() if you're not
+    certain the type name you have in mind is spelled exactly as CodebaseHQ has
+    it. create_ticket() rejects an unrecognized name client-side rather than
+    letting CodebaseHQ silently fall back to the project's default type.
+    """
+    return _client().list_ticket_types()
+
+
+@mcp.tool()
+def refresh_ticket_types() -> dict:
+    """Re-fetch the live ticket-type list from CodebaseHQ and rewrite .codebase/ids.json.
+
+    Same staleness problem as refresh_statuses(): ids.json is a one-time
+    snapshot with no automatic refresh path. Call this whenever
+    list_ticket_types() looks incomplete, or after a project's ticket types
+    change. Returns the refreshed name -> id map.
+    """
+    return _client().refresh_ticket_types()
+
+
+@mcp.tool()
 def list_users() -> list[dict]:
     """List all users on the account, with their ids, usernames, and names.
 
@@ -183,6 +208,30 @@ def set_ticket_tags(ticket_id: int, tags: str, note: str) -> dict:
     try:
         return client.set_ticket_tags(ticket_id, tags, note)
     except _client_module.CodebaseAPIError as e:
+        raise RuntimeError(str(e)) from None
+
+
+@mcp.tool()
+def create_ticket(
+    ticket_type: str,
+    summary: str,
+    description: str | None = None,
+    status: str | None = None,
+) -> dict:
+    """Create a new ticket in the current project.
+
+    `ticket_type` must exactly match one of the names from
+    list_ticket_types() - ticket types are project-specific, not a fixed
+    global list. An unrecognized name is rejected client-side rather than
+    silently creating the ticket as CodebaseHQ's own default type. `status`,
+    if given, must exactly match one of the names from list_statuses() -
+    omit it to let CodebaseHQ apply its project default. `description`
+    becomes the ticket's first note, same as get_ticket() reads it back.
+    """
+    client = _client()
+    try:
+        return client.create_ticket(summary, description=description, ticket_type=ticket_type, status=status)
+    except (ValueError, _client_module.CodebaseAPIError) as e:
         raise RuntimeError(str(e)) from None
 
 
