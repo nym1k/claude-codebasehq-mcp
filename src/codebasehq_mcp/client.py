@@ -255,16 +255,19 @@ class CodebaseClient:
             "POST", f"/tickets/{ticket_id}/notes", {"ticket_note": {"content": content}}
         )
 
-    def update_ticket_status(self, ticket_id: int, status_name: str, note: str) -> dict:
-        status_id = self.cp.status_id(status_name)
+    def _post_ticket_changes(self, ticket_id: int, note: str, changes: dict) -> dict:
         self._request(
             "POST",
             f"/tickets/{ticket_id}/notes",
-            {"ticket_note": {"content": note, "changes": {"status_id": status_id}}},
+            {"ticket_note": {"content": note, "changes": changes}},
         )
+        return self.get_ticket(ticket_id)
+
+    def update_ticket_status(self, ticket_id: int, status_name: str, note: str) -> dict:
+        status_id = self.cp.status_id(status_name)
+        updated = self._post_ticket_changes(ticket_id, note, {"status_id": status_id})
         # Verify rather than trust - a 2xx here previously masked a status
         # change that silently didn't happen.
-        updated = self.get_ticket(ticket_id)
         actual_status = updated.get("status", {}).get("name")
         if actual_status != status_name:
             raise CodebaseAPIError(
@@ -272,6 +275,53 @@ class CodebaseClient:
                 f"{API_BASE}/{self.cp.project}/tickets/{ticket_id}/notes",
                 200,
                 f"Note posted but status is {actual_status!r}, not {status_name!r} - "
+                "the write did not take effect as expected.",
+            )
+        return updated
+
+    def assign_ticket(self, ticket_id: int, assignee_id: int, note: str) -> dict:
+        updated = self._post_ticket_changes(ticket_id, note, {"assignee_id": assignee_id})
+        actual_assignee_id = updated.get("assignee_id")
+        if actual_assignee_id != assignee_id:
+            raise CodebaseAPIError(
+                "POST",
+                f"{API_BASE}/{self.cp.project}/tickets/{ticket_id}/notes",
+                200,
+                f"Note posted but assignee_id is {actual_assignee_id!r}, not {assignee_id!r} - "
+                "the write did not take effect as expected.",
+            )
+        return updated
+
+    def set_ticket_milestone(self, ticket_id: int, milestone_id: int, note: str) -> dict:
+        updated = self._post_ticket_changes(ticket_id, note, {"milestone_id": milestone_id})
+        actual_milestone_id = updated.get("milestone_id")
+        if actual_milestone_id != milestone_id:
+            raise CodebaseAPIError(
+                "POST",
+                f"{API_BASE}/{self.cp.project}/tickets/{ticket_id}/notes",
+                200,
+                f"Note posted but milestone_id is {actual_milestone_id!r}, not {milestone_id!r} - "
+                "the write did not take effect as expected.",
+            )
+        return updated
+
+    def set_ticket_tags(self, ticket_id: int, tags: str, note: str) -> dict:
+        """Set a ticket's tags (a single comma-separated string, e.g. "W35" or
+        "W35,urgent" - CodebaseHQ stores tags as one string field, not a list).
+
+        Confirmed via ticket history (2026-08-24, #15's W35 tag) that CodebaseHQ
+        records a tags change through this same notes-with-changes mechanism as
+        status/assignee/milestone - the resulting note's `updates` field showed
+        `{"tags":[null,"W35"]}`, same shape as a status_id change.
+        """
+        updated = self._post_ticket_changes(ticket_id, note, {"tags": tags})
+        actual_tags = updated.get("tags")
+        if actual_tags != tags:
+            raise CodebaseAPIError(
+                "POST",
+                f"{API_BASE}/{self.cp.project}/tickets/{ticket_id}/notes",
+                200,
+                f"Note posted but tags is {actual_tags!r}, not {tags!r} - "
                 "the write did not take effect as expected.",
             )
         return updated

@@ -137,6 +137,55 @@ def update_ticket_status(ticket_id: int, status: str, note: str) -> dict:
         raise RuntimeError(str(e)) from None
 
 
+@mcp.tool()
+def assign_ticket(ticket_id: int, assignee_id: int, note: str) -> dict:
+    """Assign a ticket to a user, with a required note explaining why.
+
+    `assignee_id` must be a real user id - use list_users() to look one up
+    from a username. The change is verified by re-reading the ticket
+    afterward; if CodebaseHQ accepted the write but the assignee didn't
+    actually change, this raises rather than reporting success.
+    """
+    client = _client()
+    try:
+        return client.assign_ticket(ticket_id, assignee_id, note)
+    except _client_module.CodebaseAPIError as e:
+        raise RuntimeError(str(e)) from None
+
+
+@mcp.tool()
+def set_ticket_milestone(ticket_id: int, milestone_id: int, note: str) -> dict:
+    """Assign a ticket to a milestone, with a required note explaining why.
+
+    `milestone_id` must be a real milestone id - use list_milestones() to
+    look one up. The change is verified by re-reading the ticket afterward;
+    if CodebaseHQ accepted the write but the milestone didn't actually
+    change, this raises rather than reporting success.
+    """
+    client = _client()
+    try:
+        return client.set_ticket_milestone(ticket_id, milestone_id, note)
+    except _client_module.CodebaseAPIError as e:
+        raise RuntimeError(str(e)) from None
+
+
+@mcp.tool()
+def set_ticket_tags(ticket_id: int, tags: str, note: str) -> dict:
+    """Set a ticket's tags, with a required note explaining why.
+
+    `tags` is a single string as CodebaseHQ stores it (e.g. "W35" or a
+    comma-separated "W35,urgent"), not a list. The change is verified by
+    re-reading the ticket afterward; if CodebaseHQ accepted the write but
+    the tags didn't actually change, this raises rather than reporting
+    success.
+    """
+    client = _client()
+    try:
+        return client.set_ticket_tags(ticket_id, tags, note)
+    except _client_module.CodebaseAPIError as e:
+        raise RuntimeError(str(e)) from None
+
+
 def main() -> None:
     mcp.run(transport="stdio")
 
