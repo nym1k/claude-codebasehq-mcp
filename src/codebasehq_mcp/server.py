@@ -141,6 +141,23 @@ def list_milestones() -> list[dict]:
 
 
 @mcp.tool()
+def list_activity(pages: int = 1, project_scoped: bool = True) -> list[dict]:
+    """List recent activity (ticket notes/status changes, commits, deployments,
+    etc.) as a single chronological feed, most recent first, 20 events per page.
+
+    Use this for a ticket-hygiene sweep - e.g. scanning recent notes for an
+    unanswered question from a PM/reporter - instead of calling get_ticket()
+    on every open ticket individually. Each event's `text` is the plain-text
+    note content (HTML stripped); `ticket_id` is parsed from the title when
+    the event references a specific ticket, otherwise None. `pages` fetches
+    further back in history (20 events each, capped at 10 pages/200 events
+    per call). Set project_scoped=False for account-wide activity across
+    every project you have access to, not just the current one.
+    """
+    return _client().list_activity(pages=pages, project_scoped=project_scoped)
+
+
+@mcp.tool()
 def add_ticket_note(ticket_id: int, note: str) -> dict:
     """Add a comment/note to a ticket without changing its status."""
     return _client().add_note(ticket_id, note)

@@ -21,8 +21,10 @@ after the write, rather than trusting a 2xx on the note POST.
 from __future__ import annotations
 
 import base64
+import html
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -30,6 +32,18 @@ from dataclasses import dataclass
 from pathlib import Path
 
 API_BASE = "https://api3.codebasehq.com"
+
+_TICKET_ID_RE = re.compile(r"#(\d+)")
+
+
+def _strip_html(text: str | None) -> str | None:
+    """Strip tags and decode entities from CodebaseHQ's html_title/html_text
+    fields - the activity feed has no plain-text equivalent despite what the
+    public docs imply (only these two HTML fields are actually returned).
+    """
+    if text is None:
+        return None
+    return html.unescape(re.sub(r"<[^>]+>", "", text)).strip()
 
 
 class CodebaseConfigError(RuntimeError):
@@ -284,6 +298,49 @@ class CodebaseClient:
     def list_milestones(self) -> list[dict]:
         data = self._request("GET", "/milestones") or []
         return [item["milestone"] if "milestone" in item else item for item in data]
+
+    def list_activity(self, pages: int = 1, project_scoped: bool = True) -> list[dict]:
+        """Fetch recent activity events (ticket notes/status changes, commits,
+        deployments, etc.), most recent first, 20 per page.
+
+        This is the only way to see recent note content across a whole
+        project in one call, instead of fetching every ticket individually to
+        check for new notes - useful for a ticket-hygiene sweep (e.g. spotting
+        a PM question left in a note that never got answered). Confirmed
+        empirically against the live API that `Accept: application/json` (the
+        same header every other method here sends) returns real JSON, despite
+        CodebaseHQ's own docs describing this endpoint as RSS/XML-only.
+
+        `title`/`text` are plain text (HTML-stripped from the API's
+        html_title/html_text fields, which is all it actually returns).
+        `ticket_id` is parsed from the title when present; it's None for
+        event types that don't reference a specific ticket (e.g. a commit).
+        """
+        pages = max(1, min(pages, 10))
+        out = []
+        for page in range(1, pages + 1):
+            data = self._request("GET", f"/activity?page={page}", scoped=project_scoped) or []
+            if not data:
+                break
+            for item in data:
+                ev = item.get("event", item)
+                title = _strip_html(ev.get("html_title")) or ev.get("title")
+                match = _TICKET_ID_RE.search(title or "")
+                out.append(
+                    {
+                        "id": ev.get("id"),
+                        "type": ev.get("type"),
+                        "timestamp": ev.get("timestamp"),
+                        "actor_name": ev.get("actor_name"),
+                        "actor_email": ev.get("actor_email"),
+                        "title": title,
+                        "text": _strip_html(ev.get("html_text")),
+                        "ticket_id": int(match.group(1)) if match else None,
+                    }
+                )
+            if len(data) < 20:
+                break
+        return out
 
     # ── Writes ───────────────────────────────────────────────────────────────
     # Both go through the notes endpoint - CodebaseHQ has no separate
