@@ -159,7 +159,15 @@ def list_activity(pages: int = 1, project_scoped: bool = True) -> list[dict]:
 
 @mcp.tool()
 def add_ticket_note(ticket_id: int, note: str) -> dict:
-    """Add a comment/note to a ticket without changing its status."""
+    """Add a comment/note to a ticket without changing its status.
+
+    Do not call this right before update_ticket_status() with the same note
+    text to "explain" an upcoming status change - update_ticket_status()
+    already posts its own note as part of the status-change event, so doing
+    that creates a duplicate note with no way to delete it afterward. Only
+    use this tool for a note with no status change attached (e.g. "PR
+    opened" while the ticket stays In Progress).
+    """
     return _client().add_note(ticket_id, note)
 
 
@@ -171,6 +179,10 @@ def update_ticket_status(ticket_id: int, status: str, note: str) -> dict:
     change is verified by re-reading the ticket afterward; if CodebaseHQ
     accepted the write but the status didn't actually change, this raises
     rather than reporting success.
+
+    `note` is posted as part of this same status-change event - don't call
+    add_ticket_note() first with the same text, that creates a duplicate
+    note (CodebaseHQ has no delete/edit-note API to clean it up afterward).
     """
     client = _client()
     try:
