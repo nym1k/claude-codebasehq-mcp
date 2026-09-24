@@ -45,7 +45,7 @@ def list_tickets(status: str | None = None, assignee: str | None = None) -> list
     """List tickets for the current project, optionally filtered by status name or assignee.
 
     Use list_statuses() first if you need to know the exact status name to filter on.
-    Returns id, summary, status, priority, assignee for each ticket (not full descriptions).
+    Returns id, summary, status, priority, assignee, url for each ticket (not full descriptions).
     """
     tickets = _client().list_tickets(status=status, assignee=assignee)
     return [
@@ -55,6 +55,7 @@ def list_tickets(status: str | None = None, assignee: str | None = None) -> list
             "status": t.get("status", {}).get("name"),
             "priority": t.get("priority", {}).get("name"),
             "assignee": t.get("assignee"),
+            "url": t.get("url"),
         }
         for t in tickets
     ]
@@ -67,7 +68,8 @@ def get_ticket(ticket_id: int) -> dict:
     CodebaseHQ stores the description as the oldest note on the ticket
     (the comment added when it was filed), not as a field on the ticket
     resource itself - this fetches that note and adds it as `description`.
-    The full note history is also included under `notes`.
+    The full note history is also included under `notes`, and the ticket's
+    web link under `url`.
     """
     return _client().get_ticket(ticket_id)
 

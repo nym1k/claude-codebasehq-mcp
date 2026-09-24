@@ -100,6 +100,9 @@ class CodebaseProject:
         ).decode()
         return f"Basic {creds}"
 
+    def ticket_url(self, ticket_id: int) -> str:
+        return f"https://{self.account}.codebasehq.com/projects/{self.project}/tickets/{ticket_id}"
+
     def status_id(self, status_name: str) -> int:
         try:
             return self.statuses[status_name]
@@ -206,6 +209,8 @@ class CodebaseClient:
             if len(data) < 20:
                 break
             page += 1
+        for t in out:
+            t["url"] = self.cp.ticket_url(t.get("ticket_id"))
         if status:
             out = [t for t in out if t.get("status", {}).get("name") == status]
         if assignee:
@@ -222,6 +227,7 @@ class CodebaseClient:
         # callers don't have to know this quirk.
         notes = self.get_notes(ticket_id)
         if ticket is not None:
+            ticket["url"] = self.cp.ticket_url(ticket.get("ticket_id", ticket_id))
             ticket["notes"] = notes
             ticket["description"] = notes[0]["content"] if notes else None
         return ticket
@@ -456,4 +462,6 @@ class CodebaseClient:
                     f"Ticket created but type is {actual_type!r}, not {ticket_type!r} - "
                     "the write did not take effect as expected.",
                 )
+        if ticket is not None:
+            ticket["url"] = self.cp.ticket_url(ticket.get("ticket_id"))
         return ticket
