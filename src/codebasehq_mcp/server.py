@@ -45,7 +45,9 @@ def list_tickets(status: str | None = None, assignee: str | None = None) -> list
     """List tickets for the current project, optionally filtered by status name or assignee.
 
     Use list_statuses() first if you need to know the exact status name to filter on.
-    Returns id, summary, status, priority, assignee, url for each ticket (not full descriptions).
+    Returns id, summary, status, priority, assignee, milestone, milestone_id, url
+    for each ticket (not full descriptions). milestone is the milestone's name, or
+    None if the ticket has no milestone.
     """
     tickets = _client().list_tickets(status=status, assignee=assignee)
     return [
@@ -55,6 +57,8 @@ def list_tickets(status: str | None = None, assignee: str | None = None) -> list
             "status": t.get("status", {}).get("name"),
             "priority": t.get("priority", {}).get("name"),
             "assignee": t.get("assignee"),
+            "milestone": (t.get("milestone") or {}).get("name"),
+            "milestone_id": t.get("milestone_id"),
             "url": t.get("url"),
         }
         for t in tickets
@@ -89,12 +93,11 @@ def list_statuses() -> dict:
 def refresh_statuses() -> dict:
     """Re-fetch the live status list from CodebaseHQ and rewrite .codebase/ids.json.
 
-    ids.json is a one-time snapshot with no automatic refresh path, so it
-    silently drifts as statuses are added, renamed, or reordered on the
-    project's Kanban board - update_ticket_status() then rejects real status
-    names it doesn't know about. Call this whenever list_statuses() looks
-    incomplete (e.g. missing a status you can see on the board), or after a
-    project's ticket workflow changes. Returns the refreshed name -> id map.
+    ids.json is a cached snapshot that drifts as statuses are added, renamed,
+    or reordered on the project's Kanban board. It refreshes itself when empty
+    (list_statuses()) or when a write uses a status name it doesn't know, so
+    call this only to force a re-sync, e.g. when list_statuses() still shows a
+    status that has since been removed. Returns the refreshed name -> id map.
     """
     return _client().refresh_statuses()
 
@@ -116,10 +119,9 @@ def list_ticket_types() -> dict:
 def refresh_ticket_types() -> dict:
     """Re-fetch the live ticket-type list from CodebaseHQ and rewrite .codebase/ids.json.
 
-    Same staleness problem as refresh_statuses(): ids.json is a one-time
-    snapshot with no automatic refresh path. Call this whenever
-    list_ticket_types() looks incomplete, or after a project's ticket types
-    change. Returns the refreshed name -> id map.
+    Same as refresh_statuses(): the cache refreshes itself when empty or when
+    create_ticket() uses an unknown type name, so call this only to force a
+    re-sync. Returns the refreshed name -> id map.
     """
     return _client().refresh_ticket_types()
 

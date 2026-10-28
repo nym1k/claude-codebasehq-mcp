@@ -239,15 +239,26 @@ class CodebaseClient:
         return notes
 
     def list_statuses(self) -> dict:
+        # ids.json starts empty on a fresh project; seed it on first use
+        if not self.cp.statuses:
+            return self.refresh_statuses()
         return self.cp.statuses
+
+    def _status_id(self, status_name: str) -> int:
+        # An unknown name may just mean ids.json is empty or has drifted from
+        # the board, so refresh once before rejecting it.
+        if status_name not in self.cp.statuses:
+            self.refresh_statuses()
+        return self.cp.status_id(status_name)
 
     def refresh_statuses(self) -> dict:
         """Re-fetch the live status list from CodebaseHQ and rewrite ids.json.
 
-        `.codebase/ids.json` is a hand-populated, one-time snapshot with no
-        automatic refresh path - it silently drifts as statuses are added,
-        renamed, or reordered on the project's Kanban board. This re-syncs it
-        from the one place that can't go stale: the API itself.
+        `.codebase/ids.json` is a cached snapshot that drifts as statuses are
+        added, renamed, or reordered on the project's Kanban board. This
+        re-syncs it from the one place that can't go stale: the API itself.
+        Called automatically when the cache is empty or a status name isn't
+        in it.
         """
         data = self._request("GET", "/tickets/statuses") or []
         statuses = {
@@ -267,7 +278,14 @@ class CodebaseClient:
         return statuses
 
     def list_ticket_types(self) -> dict:
+        if not self.cp.ticket_types:
+            return self.refresh_ticket_types()
         return self.cp.ticket_types
+
+    def _ticket_type_id(self, ticket_type_name: str) -> int:
+        if ticket_type_name not in self.cp.ticket_types:
+            self.refresh_ticket_types()
+        return self.cp.ticket_type_id(ticket_type_name)
 
     def refresh_ticket_types(self) -> dict:
         """Re-fetch the live ticket-type list from CodebaseHQ and rewrite
@@ -303,7 +321,7 @@ class CodebaseClient:
 
     def list_milestones(self) -> list[dict]:
         data = self._request("GET", "/milestones") or []
-        return [item["milestone"] if "milestone" in item else item for item in data]
+        return [item.get("ticketing_milestone", item) for item in data]
 
     def list_activity(self, pages: int = 1, project_scoped: bool = True) -> list[dict]:
         """Fetch recent activity events (ticket notes/status changes, commits,
@@ -366,7 +384,7 @@ class CodebaseClient:
         return self.get_ticket(ticket_id)
 
     def update_ticket_status(self, ticket_id: int, status_name: str, note: str) -> dict:
-        status_id = self.cp.status_id(status_name)
+        status_id = self._status_id(status_name)
         updated = self._post_ticket_changes(ticket_id, note, {"status_id": status_id})
         # Verify rather than trust - a 2xx here previously masked a status
         # change that silently didn't happen.
@@ -445,10 +463,10 @@ class CodebaseClient:
             # instead of erroring, so an unvalidated typo (or a type name from
             # a different project) would otherwise create the wrong ticket
             # type with no indication anything was off.
-            self.cp.ticket_type_id(ticket_type)
+            self._ticket_type_id(ticket_type)
             payload["ticket_type"] = ticket_type
         if status is not None:
-            payload["status_id"] = self.cp.status_id(status)
+            payload["status_id"] = self._status_id(status)
         data = self._request("POST", "/tickets", {"ticket": payload})
         ticket = data["ticket"] if data and "ticket" in data else data
 
