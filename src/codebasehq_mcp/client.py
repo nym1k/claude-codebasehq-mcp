@@ -1,13 +1,16 @@
 """
 Thin client for the CodebaseHQ ticket API.
 
-Credentials and project resolution deliberately mirror the existing
-`.codebase/sync.py` convention already used in wcmc repos, so both tools
-read the same two files and never drift out of sync:
+Credentials and project resolution use two files, shared with other
+CodebaseHQ tooling that follows the same convention:
 
   ~/.codebasehq      - CODEBASE_ACCOUNT, CODEBASE_USERNAME, CODEBASE_API_KEY (global)
   .codebase/config   - CODEBASE_PROJECT (per-project)
   .codebase/ids.json - status/priority/category name -> id, if present
+
+Outside a repo (e.g. Claude Desktop), callers pass the project permalink
+explicitly; credentials can also come from environment variables, and the
+id cache lives in ~/.cache/codebasehq-mcp/<project>.json instead.
 
 Ticket status changes go through the same endpoint as adding a note
 (`POST /{project}/tickets/{id}/notes`) with a `changes.status_id` field in
@@ -34,6 +37,9 @@ from pathlib import Path
 API_BASE = "https://api3.codebasehq.com"
 
 _TICKET_ID_RE = re.compile(r"#(\d+)")
+# Project permalinks go straight into URL paths and cache file names.
+_PROJECT_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+_CRED_KEYS = ("CODEBASE_ACCOUNT", "CODEBASE_USERNAME", "CODEBASE_API_KEY")
 
 
 def _strip_html(text: str | None) -> str | None:
@@ -89,7 +95,7 @@ class CodebaseProject:
     username: str
     api_key: str
     project: str
-    codebase_dir: Path
+    ids_path: Path  # status/ticket-type id cache
     statuses: dict  # name -> id, from ids.json if present
     ticket_types: dict  # name -> id, from ids.json if present
 
@@ -122,32 +128,57 @@ class CodebaseProject:
             ) from None
 
 
-def resolve_project(cwd: str | os.PathLike | None = None) -> CodebaseProject:
-    cwd = Path(cwd or os.getcwd())
-    codebase_dir = _find_codebase_dir(cwd)
-    if codebase_dir is None:
-        raise CodebaseConfigError(
-            f"No .codebase/config found in {cwd} or any parent directory. "
-            "Run this from inside a repo that has CodebaseHQ set up."
-        )
-
+def resolve_project(
+    project: str | None = None,
+    cwd: str | os.PathLike | None = None,
+    require_project: bool = True,
+) -> CodebaseProject:
+    """Credentials come from ~/.codebasehq, overridden by environment variables.
+    The project is `project` if given, else CODEBASE_PROJECT from the nearest
+    .codebase/config above `cwd`. require_project=False is for account-level
+    calls (list_projects, list_users), which need credentials only.
+    """
     global_creds_path = Path.home() / ".codebasehq"
     env = _load_env_file(global_creds_path)
-    env.update(_load_env_file(codebase_dir / "config"))
+    env.update({k: os.environ[k] for k in _CRED_KEYS if os.environ.get(k)})
 
-    missing = [
-        k for k in ("CODEBASE_ACCOUNT", "CODEBASE_USERNAME", "CODEBASE_API_KEY", "CODEBASE_PROJECT")
-        if k not in env
-    ]
+    codebase_dir = _find_codebase_dir(Path(cwd or os.getcwd()))
+    if codebase_dir is not None:
+        env.update(_load_env_file(codebase_dir / "config"))
+    if project:
+        if not _PROJECT_RE.match(project):
+            raise CodebaseConfigError(
+                f"Invalid project {project!r}: use the project's permalink "
+                "(letters, digits, - and _), as list_projects returns it."
+            )
+        if project != env.get("CODEBASE_PROJECT"):
+            codebase_dir = None  # a repo's id cache belongs to its own project
+        env["CODEBASE_PROJECT"] = project
+    elif codebase_dir is None and not require_project:
+        env["CODEBASE_PROJECT"] = ""  # never used: account-level calls are unscoped
+    elif codebase_dir is None:
+        raise CodebaseConfigError(
+            "No project given and no .codebase/config found in the working "
+            "directory or any parent. Pass `project` (see list_projects)."
+        )
+
+    missing = [k for k in (*_CRED_KEYS, "CODEBASE_PROJECT") if k not in env]
     if missing:
         raise CodebaseConfigError(
-            f"Missing credentials: {', '.join(missing)}. "
-            f"Checked {global_creds_path} and {codebase_dir / 'config'}."
+            f"Missing credentials: {', '.join(missing)}. Checked {global_creds_path}, "
+            "environment variables"
+            + (f" and {codebase_dir / 'config'}." if codebase_dir else ".")
         )
+
+    if codebase_dir is not None:
+        ids_path = codebase_dir / "ids.json"
+    elif not env["CODEBASE_PROJECT"]:
+        ids_path = Path(os.devnull)
+    else:
+        ids_path = Path.home() / ".cache" / "codebasehq-mcp" / f"{env['CODEBASE_PROJECT']}.json"
 
     statuses = {}
     ticket_types = {}
-    ids_path = codebase_dir / "ids.json"
     if ids_path.is_file():
         cached = json.loads(ids_path.read_text())
         statuses = cached.get("statuses", {})
@@ -158,7 +189,7 @@ def resolve_project(cwd: str | os.PathLike | None = None) -> CodebaseProject:
         username=env["CODEBASE_USERNAME"],
         api_key=env["CODEBASE_API_KEY"],
         project=env["CODEBASE_PROJECT"],
-        codebase_dir=codebase_dir,
+        ids_path=ids_path,
         statuses=statuses,
         ticket_types=ticket_types,
     )
@@ -266,7 +297,8 @@ class CodebaseClient:
             for item in data
         }
 
-        ids_path = self.cp.codebase_dir / "ids.json"
+        ids_path = self.cp.ids_path
+        ids_path.parent.mkdir(parents=True, exist_ok=True)
         existing = {}
         if ids_path.is_file():
             existing = json.loads(ids_path.read_text())
@@ -298,7 +330,8 @@ class CodebaseClient:
             for item in data
         }
 
-        ids_path = self.cp.codebase_dir / "ids.json"
+        ids_path = self.cp.ids_path
+        ids_path.parent.mkdir(parents=True, exist_ok=True)
         existing = {}
         if ids_path.is_file():
             existing = json.loads(ids_path.read_text())
@@ -308,6 +341,11 @@ class CodebaseClient:
 
         self.cp.ticket_types = ticket_types
         return ticket_types
+
+    def list_projects(self) -> list[dict]:
+        """All projects on the account the credentials can see (not project-scoped)."""
+        data = self._request("GET", "/projects", scoped=False) or []
+        return [item["project"] if "project" in item else item for item in data]
 
     def list_users(self) -> list[dict]:
         """List all users on the account (not project-scoped - CodebaseHQ has no

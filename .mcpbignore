@@ -1,0 +1,10 @@
+.git/
+.venv/
+.claude/
+.serena/
+CLAUDE.md
+.claudeignore
+tests/
+dist/
+__pycache__/
+*.pyc
