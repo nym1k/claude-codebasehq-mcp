@@ -1,9 +1,8 @@
 """
 Thin client for the CodebaseHQ ticket API.
 
-Credentials and project resolution deliberately mirror the existing
-`.codebase/sync.py` convention already used in wcmc repos, so both tools
-read the same two files and never drift out of sync:
+Credentials and project resolution use two files, shared with other
+CodebaseHQ tooling that follows the same convention:
 
   ~/.codebasehq      - CODEBASE_ACCOUNT, CODEBASE_USERNAME, CODEBASE_API_KEY (global)
   .codebase/config   - CODEBASE_PROJECT (per-project)
