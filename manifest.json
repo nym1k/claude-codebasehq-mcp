@@ -1,0 +1,51 @@
+{
+  "manifest_version": "0.4",
+  "name": "codebasehq",
+  "display_name": "CodebaseHQ",
+  "version": "0.1.0",
+  "description": "Read and update CodebaseHQ tickets: list, read, create, add notes, change status, assign.",
+  "author": {
+    "name": "Ross King"
+  },
+  "server": {
+    "type": "uv",
+    "entry_point": "src/mcpb_main.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": ["run", "--directory", "${__dirname}", "src/mcpb_main.py"],
+      "env": {
+        "CODEBASE_ACCOUNT": "${user_config.account}",
+        "CODEBASE_USERNAME": "${user_config.username}",
+        "CODEBASE_API_KEY": "${user_config.api_key}"
+      }
+    }
+  },
+  "user_config": {
+    "account": {
+      "type": "string",
+      "title": "CodebaseHQ account",
+      "description": "The first part of your CodebaseHQ address: for example.codebasehq.com, enter example.",
+      "required": true
+    },
+    "username": {
+      "type": "string",
+      "title": "API username",
+      "description": "From your CodebaseHQ profile page, API credentials section.",
+      "required": true
+    },
+    "api_key": {
+      "type": "string",
+      "title": "API key",
+      "description": "From your CodebaseHQ profile page, API credentials section.",
+      "sensitive": true,
+      "required": true
+    }
+  },
+  "compatibility": {
+    "platforms": ["darwin", "win32"],
+    "runtimes": {
+      "python": ">=3.10"
+    }
+  },
+  "license": "UNLICENSED"
+}

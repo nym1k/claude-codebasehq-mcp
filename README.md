@@ -4,51 +4,32 @@ An MCP server that lets Claude read and update CodebaseHQ tickets: list, read, c
 
 Each tool takes an optional `project` argument, the project's permalink (`list_projects` shows them). Inside a repo with a `.codebase/config`, the project is picked up from there instead.
 
-## Set up in Claude Desktop (Windows)
+## Set up in Claude Desktop
 
-1. **Install uv** (runs the server). Open PowerShell and run:
+You need two things: the `codebasehq.mcpb` file (Ross sends it to you) and your CodebaseHQ API details. Nothing else to install.
 
-   ```powershell
-   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-   ```
+1. **Find your API details.** In CodebaseHQ, open your profile page and find the API credentials section. Keep it open: you need the API username and API key from there.
+2. **Install the extension.** Double-click `codebasehq.mcpb`. Claude Desktop opens and asks you to install CodebaseHQ: click Install.
+3. **Fill in the form** that appears:
+   - CodebaseHQ account: the first part of your CodebaseHQ address (for `example.codebasehq.com`, enter `example`)
+   - API username and API key: copied from step 1
+4. **Check it works.** Start a new chat and ask "list my CodebaseHQ projects".
 
-2. **Get repo access.** The repo is private: ask Ross to add you, and make sure Git for Windows is installed and signed in to GitHub (the first `git clone` of any private repo will prompt you).
+Your API key is stored by Claude Desktop on your computer only. Never paste it into a chat.
 
-3. **Find your CodebaseHQ API credentials** on your CodebaseHQ profile page: the account name, your API username and your API key.
-
-4. **Add the server to Claude Desktop.** In Claude Desktop, open Settings, then Developer, then Edit Config. Add this to `claude_desktop_config.json` (replace `YOUR-NAME` and the three credential values):
-
-   ```json
-   {
-     "mcpServers": {
-       "codebasehq": {
-         "command": "C:\\Users\\YOUR-NAME\\.local\\bin\\uvx.exe",
-         "args": [
-           "--from",
-           "git+https://github.com/nym1k/claude-codebasehq-mcp",
-           "codebasehq-mcp"
-         ],
-         "env": {
-           "CODEBASE_ACCOUNT": "your-account",
-           "CODEBASE_USERNAME": "your-api-username",
-           "CODEBASE_API_KEY": "your-api-key"
-         }
-       }
-     }
-   }
-   ```
-
-   If the file already has an `mcpServers` section, add the `codebasehq` entry inside it.
-
-5. **Restart Claude Desktop** (quit it fully from the system tray, then reopen). Ask "list my CodebaseHQ projects" to check it works.
-
-The API key is stored in that config file on your machine only. Never paste it into a chat.
+To update, Ross sends you a new `codebasehq.mcpb`: double-click it and install again.
 
 ## Using it
 
-Name the project in the conversation, e.g. "show the open tickets on protected-planet-support-and-maintenance". If you only know the project's display name, Claude can look up its permalink with `list_projects`.
+Name the project in the conversation, e.g. "show the open tickets on Protected Planet support". Claude looks up the project with `list_projects` and uses it from there.
 
-To get the latest version after an update, restart Claude Desktop; if it still runs the old one, run `uv cache clean codebasehq-mcp` in PowerShell first.
+## Building the extension (Ross)
+
+```
+npx @anthropic-ai/mcpb pack . dist/codebasehq.mcpb
+```
+
+Bump `version` in `manifest.json` (and `pyproject.toml`) first. `.mcpbignore` keeps local and Claude files out of the bundle.
 
 ## Set up in Claude Code (CLI)
 
@@ -60,7 +41,7 @@ CODEBASE_USERNAME=your-api-username
 CODEBASE_API_KEY=your-api-key
 ```
 
-Each repo's `.codebase/config` holds `CODEBASE_PROJECT=<permalink>`, so the project comes from the repo you're in. Add the server with `claude mcp add codebasehq -- uvx --from git+https://github.com/nym1k/claude-codebasehq-mcp codebasehq-mcp`.
+Each repo's `.codebase/config` holds `CODEBASE_PROJECT=<permalink>`, so the project comes from the repo you're in. Add the server with `claude mcp add codebasehq -- uvx --from git+https://github.com/nym1k/claude-codebasehq-mcp codebasehq-mcp` (needs access to the repo, which is private).
 
 Environment variables override `~/.codebasehq`. Outside a repo, status and ticket-type ids are cached in `~/.cache/codebasehq-mcp/`.
 
