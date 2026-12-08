@@ -1,43 +1,91 @@
-# codebasehq-mcp
+<div align="center">
 
-An MCP server that lets Claude read and update CodebaseHQ tickets: list, read, create, add notes, change status, assign, set milestones and tags.
+# 🎫 CodebaseHQ for Claude
 
-Each tool takes an optional `project` argument, the project's permalink (`list_projects` shows them). Inside a repo with a `.codebase/config`, the project is picked up from there instead.
+**Ask Claude about your tickets in plain English. No more clicking around CodebaseHQ.**
 
-## Set up in Claude Desktop
+[![Download for Claude Desktop](https://img.shields.io/badge/Download-for%20Claude%20Desktop-D97757?style=for-the-badge&logo=claude&logoColor=white)](https://github.com/nym1k/claude-codebasehq-mcp/releases/latest/download/codebasehq.mcpb)
 
-You need two things: the extension file, [codebasehq.mcpb](https://github.com/nym1k/claude-codebasehq-mcp/releases/latest/download/codebasehq.mcpb) (click to download) and your CodebaseHQ API details. Nothing else to install.
+![Latest release](https://img.shields.io/github/v/release/nym1k/claude-codebasehq-mcp?label=latest&color=555)
+![Windows and macOS](https://img.shields.io/badge/works%20on-Windows%20%7C%20macOS-555)
 
-1. **Find your API details.** In CodebaseHQ, open your profile page and find the API credentials section. Keep it open: you need the API username and API key from there.
-2. **Install the extension.** Double-click the downloaded `codebasehq.mcpb`. Claude Desktop opens and asks you to install CodebaseHQ: click Install.
-3. **Fill in the form** that appears:
-   - CodebaseHQ account: the first part of your CodebaseHQ address (for `example.codebasehq.com`, enter `example`)
-   - API username and API key: copied from step 1
-4. **Check it works.** Start a new chat and ask "list my CodebaseHQ projects".
+</div>
 
-Your API key is stored by Claude Desktop on your computer only. Never paste it into a chat.
+---
 
-To update, download `codebasehq.mcpb` again from the same link, double-click it and install again.
+## ✨ What you can ask
 
-## Using it
+Once it's installed, just talk to Claude:
 
-Name the project in the conversation, e.g. "show the open tickets on the website redesign project". Claude looks up the project with `list_projects` and uses it from there.
+> 💬 *"What's still open on the website redesign project?"*
 
-## Building and releasing the extension
+> 💬 *"Show me ticket 42 and summarise the conversation so far."*
 
-```
-npx @anthropic-ai/mcpb pack . dist/codebasehq.mcpb
-```
+> 💬 *"Which tickets are assigned to me and in progress?"*
 
-Bump `version` in `manifest.json` (and `pyproject.toml`) first. `.mcpbignore` keeps local and Claude files out of the bundle. Then publish it:
+> 💬 *"Add a note to ticket 42 saying the new designs are ready for review."*
 
-```
-gh release create v<version> dist/codebasehq.mcpb
-```
+> 💬 *"Create a bug ticket: the contact form doesn't send on mobile."*
 
-The download link above always points at the latest release.
+> 💬 *"Has anyone asked us a question on a ticket this week that we haven't answered?"*
 
-## Set up in Claude Code (CLI)
+Claude finds the right project, reads the tickets and does the clicking for you. Anything that changes a ticket (a note, a new status, a new ticket) happens in CodebaseHQ for real, so the rest of the team sees it straight away.
+
+## 🚀 Set up in 4 steps
+
+No coding, no terminal, nothing else to install. Takes about two minutes.
+
+| | |
+|---|---|
+| **1️⃣ Download** | Click the orange **Download** button above. You get a file called `codebasehq.mcpb`. |
+| **2️⃣ Find your API details** | In CodebaseHQ, open your profile page and find **API credentials**. Keep this tab open. |
+| **3️⃣ Install** | Double-click `codebasehq.mcpb`. Claude Desktop opens and asks to install **CodebaseHQ**: click **Install**. |
+| **4️⃣ Fill in the form** | **Account:** the first part of your CodebaseHQ address (for `example.codebasehq.com`, type `example`).<br>**API username** and **API key:** copy them from step 2. |
+
+🎉 **That's it.** Start a new chat and ask *"list my CodebaseHQ projects"* to check it's working. The very first time can take a little longer while it gets ready.
+
+## 🙋 Questions
+
+<details>
+<summary><b>Is my API key safe?</b></summary>
+<br>
+Your key is stored by Claude Desktop on your own computer and is only ever sent to CodebaseHQ. Never paste it into a chat, though: the install form is the only place it belongs.
+</details>
+
+<details>
+<summary><b>How do I tell Claude which project I mean?</b></summary>
+<br>
+Just name it the way you normally would ("the website redesign", "Proteus"). Claude looks up the project list and picks the match. If two projects sound alike, it will ask.
+</details>
+
+<details>
+<summary><b>Can Claude change things without me knowing?</b></summary>
+<br>
+Claude Desktop asks for your permission before it uses a tool, so you can see what it's about to do. Reading tickets is harmless; for notes, status changes and new tickets, check the wording before you approve.
+</details>
+
+<details>
+<summary><b>How do I update to a new version?</b></summary>
+<br>
+Click the Download button again and double-click the new file. If it asks for your details again, fill in the form the same way as before.
+</details>
+
+<details>
+<summary><b>It's not working</b></summary>
+<br>
+Check the three details in the form first: in Claude Desktop, open <b>Settings</b> and find <b>CodebaseHQ</b> under extensions. Most problems are a typo in the account name or a key copied with a missing character. If it's still stuck, ask whoever shared this with you (and never send them your API key).
+</details>
+
+---
+
+<details>
+<summary>🛠️ <b>For developers</b></summary>
+
+### What it is
+
+An MCP server (Python, FastMCP over stdio) for the CodebaseHQ API: list, read and create tickets, add notes, change status, assign, and set milestones and tags. Every tool takes an optional `project` (the project's permalink; `list_projects` shows them). Without it, the project comes from the nearest `.codebase/config`.
+
+### Claude Code (CLI)
 
 Credentials go in `~/.codebasehq`:
 
@@ -47,12 +95,29 @@ CODEBASE_USERNAME=your-api-username
 CODEBASE_API_KEY=your-api-key
 ```
 
-Each repo's `.codebase/config` holds `CODEBASE_PROJECT=<permalink>`, so the project comes from the repo you're in. Add the server with `claude mcp add codebasehq -- uvx --from git+https://github.com/nym1k/claude-codebasehq-mcp codebasehq-mcp`.
+Each repo's `.codebase/config` holds `CODEBASE_PROJECT=<permalink>`. Add the server with:
+
+```
+claude mcp add codebasehq -- uvx --from git+https://github.com/nym1k/claude-codebasehq-mcp codebasehq-mcp
+```
 
 Environment variables override `~/.codebasehq`. Outside a repo, status and ticket-type ids are cached in `~/.cache/codebasehq-mcp/`.
 
-## Tests
+### Building and releasing the Desktop extension
+
+Bump `version` in `manifest.json` and `pyproject.toml`, then:
+
+```
+npx @anthropic-ai/mcpb pack . dist/codebasehq.mcpb
+gh release create v<version> dist/codebasehq.mcpb
+```
+
+`.mcpbignore` keeps local files out of the bundle. The Download button always points at the latest release.
+
+### Tests
 
 ```
 python tests/test_resolve_project.py
 ```
+
+</details>
