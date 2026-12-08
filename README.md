@@ -38,7 +38,7 @@ No coding, no terminal, nothing else to install. Takes about two minutes.
 | | |
 |---|---|
 | **1️⃣ Download** | Click the orange **Download** button above. You get a file called `codebasehq.mcpb`. |
-| **2️⃣ Find your API details** | In CodebaseHQ, open your profile page and find **API credentials**. Keep this tab open. |
+| **2️⃣ Find your API details** | In CodebaseHQ, open your [profile page](https://unep-wcmc.codebasehq.com/settings/profile) and find **API credentials**. Keep this tab open. |
 | **3️⃣ Install** | Double-click `codebasehq.mcpb`. Claude Desktop opens and asks to install **CodebaseHQ**: click **Install**. |
 | **4️⃣ Fill in the form** | **Account:** the first part of your CodebaseHQ address (for `example.codebasehq.com`, type `example`).<br>**API username** and **API key:** copy them from step 2. |
 
