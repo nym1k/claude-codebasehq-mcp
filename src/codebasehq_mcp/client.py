@@ -80,6 +80,14 @@ def _load_env_file(path: Path) -> dict:
     return env
 
 
+def _read_ids(path: Path) -> dict:
+    # A half-written cache is treated as empty: the next call refetches and rewrites it.
+    try:
+        return json.loads(path.read_text())
+    except (FileNotFoundError, IsADirectoryError, json.JSONDecodeError):
+        return {}
+
+
 def _find_codebase_dir(start: Path) -> Path | None:
     """Walk upward from `start` looking for a `.codebase/config` file."""
     current = start.resolve()
@@ -177,12 +185,9 @@ def resolve_project(
     else:
         ids_path = Path.home() / ".cache" / "codebasehq-mcp" / f"{env['CODEBASE_PROJECT']}.json"
 
-    statuses = {}
-    ticket_types = {}
-    if ids_path.is_file():
-        cached = json.loads(ids_path.read_text())
-        statuses = cached.get("statuses", {})
-        ticket_types = cached.get("ticket_types", {})
+    cached = _read_ids(ids_path) if ids_path.is_file() else {}
+    statuses = cached.get("statuses", {})
+    ticket_types = cached.get("ticket_types", {})
 
     return CodebaseProject(
         account=env["CODEBASE_ACCOUNT"],
@@ -211,6 +216,9 @@ class CodebaseClient:
         if data is not None:
             headers["Content-Type"] = "application/json"
 
+        # A write that timed out may still have landed, and notes can't be deleted.
+        if method != "GET":
+            retries = 1
         last_err = None
         for attempt in range(retries):
             req = urllib.request.Request(url, data=data, headers=headers, method=method)
@@ -299,9 +307,7 @@ class CodebaseClient:
 
         ids_path = self.cp.ids_path
         ids_path.parent.mkdir(parents=True, exist_ok=True)
-        existing = {}
-        if ids_path.is_file():
-            existing = json.loads(ids_path.read_text())
+        existing = _read_ids(ids_path)
         existing["project"] = self.cp.project
         existing["statuses"] = statuses
         ids_path.write_text(json.dumps(existing, indent=2) + "\n")
@@ -332,9 +338,7 @@ class CodebaseClient:
 
         ids_path = self.cp.ids_path
         ids_path.parent.mkdir(parents=True, exist_ok=True)
-        existing = {}
-        if ids_path.is_file():
-            existing = json.loads(ids_path.read_text())
+        existing = _read_ids(ids_path)
         existing["project"] = self.cp.project
         existing["ticket_types"] = ticket_types
         ids_path.write_text(json.dumps(existing, indent=2) + "\n")

@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "codebasehq",
   "display_name": "CodebaseHQ",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read and update CodebaseHQ tickets: list, read, create, add notes, change status, assign.",
   "author": {
     "name": "Ross King"
