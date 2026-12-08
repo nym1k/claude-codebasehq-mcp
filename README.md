@@ -67,7 +67,7 @@ Claude Desktop asks for your permission before it uses a tool, so you can see wh
 <details>
 <summary><b>How do I update to a new version?</b></summary>
 <br>
-Click the Download button again and double-click the new file. If it asks for your details again, fill in the form the same way as before.
+The <b>latest</b> badge at the top of this page shows the newest version, and <a href="https://github.com/nym1k/claude-codebasehq-mcp/releases">the releases page</a> says what changed in each one. To update, click the Download button again and double-click the new file. If it asks for your details again, fill in the form the same way as before.
 </details>
 
 <details>
@@ -101,7 +101,9 @@ Each repo's `.codebase/config` holds `CODEBASE_PROJECT=<permalink>`. Add the ser
 claude mcp add codebasehq -- uvx --from git+https://github.com/nym1k/claude-codebasehq-mcp codebasehq-mcp
 ```
 
-Environment variables override `~/.codebasehq`. Outside a repo, status and ticket-type ids are cached in `~/.cache/codebasehq-mcp/`.
+Environment variables override `~/.codebasehq`. Outside a repo, status and ticket-type ids are cached in `~/.cache/codebasehq-mcp/`; a corrupt cache file is ignored and refetched.
+
+Only GET requests are retried on network errors. Writes are sent once, because a timed-out note may still have been saved and CodebaseHQ notes can't be deleted.
 
 ### Building and releasing the Desktop extension
 
@@ -119,5 +121,7 @@ gh release create v<version> dist/codebasehq.mcpb
 ```
 python tests/test_resolve_project.py
 ```
+
+An offline self-check covering project and credential lookup, the id cache, and the retry rule. It prints `ok`.
 
 </details>
