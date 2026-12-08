@@ -53,6 +53,12 @@ Your key is stored by Claude Desktop on your own computer and is only ever sent 
 </details>
 
 <details>
+<summary><b>Why does Claude Desktop say "unknown developer"?</b></summary>
+<br>
+Claude Desktop shows that for any extension that hasn't been signed with a paid publisher certificate, and this one hasn't. It's a reminder to install extensions only from people you trust, not a sign that anything is wrong. Download it from this page and you're getting the real thing.
+</details>
+
+<details>
 <summary><b>How do I tell Claude which project I mean?</b></summary>
 <br>
 Just name it the way you normally would ("the website redesign", "Proteus"). Claude looks up the project list and picks the match. If two projects sound alike, it will ask.
