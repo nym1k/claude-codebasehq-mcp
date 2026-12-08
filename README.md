@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎫 CodebaseHQ for Claude
+# ✅ CodebaseHQ for Claude
 
 **Ask Claude about your tickets in plain English. No more clicking around CodebaseHQ.**
 
