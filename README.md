@@ -107,7 +107,7 @@ Each repo's `.codebase/config` holds `CODEBASE_PROJECT=<permalink>`. Add the ser
 claude mcp add codebasehq -- uvx --from git+https://github.com/nym1k/claude-codebasehq-mcp codebasehq-mcp
 ```
 
-Environment variables override `~/.codebasehq`. Outside a repo, status and ticket-type ids are cached in `~/.cache/codebasehq-mcp/`; a corrupt cache file is ignored and refetched.
+Environment variables override `~/.codebasehq`. Credentials are trimmed, and the username works with or without the `account/` prefix. Outside a repo, status and ticket-type ids are cached in `~/.cache/codebasehq-mcp/`; a corrupt cache file is ignored and refetched.
 
 Only GET requests are retried on network errors. Writes are sent once, because a timed-out note may still have been saved and CodebaseHQ notes can't be deleted.
 
@@ -128,6 +128,6 @@ gh release create v<version> dist/codebasehq.mcpb
 python tests/test_resolve_project.py
 ```
 
-An offline self-check covering project and credential lookup, the id cache, and the retry rule. It prints `ok`.
+An offline self-check covering project and credential lookup, pasted credentials, the id cache, and the retry rule. It prints `ok`.
 
 </details>
