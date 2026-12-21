@@ -189,10 +189,13 @@ def resolve_project(
     statuses = cached.get("statuses", {})
     ticket_types = cached.get("ticket_types", {})
 
+    # Accept what people paste from the install form: spaces, a full address,
+    # and the profile's "account/username" (auth_header adds the account itself).
+    account = re.sub(r"^https?://|\.codebasehq\.com.*$", "", env["CODEBASE_ACCOUNT"].strip())
     return CodebaseProject(
-        account=env["CODEBASE_ACCOUNT"],
-        username=env["CODEBASE_USERNAME"],
-        api_key=env["CODEBASE_API_KEY"],
+        account=account,
+        username=env["CODEBASE_USERNAME"].strip().rsplit("/", 1)[-1],
+        api_key=env["CODEBASE_API_KEY"].strip(),
         project=env["CODEBASE_PROJECT"],
         ids_path=ids_path,
         statuses=statuses,

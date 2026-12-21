@@ -62,6 +62,14 @@ def main():
         os.environ.pop("CODEBASE_API_KEY")
         assert resolve_project("p", cwd=norepo).api_key == "file"
 
+        # Pasted credentials: spaces, full address, profile's account/username
+        os.environ.update(CODEBASE_ACCOUNT=" https://acct.codebasehq.com/ ",
+                          CODEBASE_USERNAME="acct/me ", CODEBASE_API_KEY=" k\n")
+        cp = resolve_project("p", cwd=norepo)
+        assert (cp.account, cp.username, cp.api_key) == ("acct", "me", "k"), cp
+        os.environ.update(CREDS)
+        os.environ.pop("CODEBASE_API_KEY")
+
         # A half-written id cache loads as empty instead of breaking the project
         cp = resolve_project("p", cwd=norepo)
         cp.ids_path.parent.mkdir(parents=True, exist_ok=True)
