@@ -38,7 +38,7 @@ No coding, no terminal, nothing else to install. Takes about two minutes.
 | | |
 |---|---|
 | **1️⃣ Download** | Click the orange **Download** button above. You get a file called `codebasehq.mcpb`. |
-| **2️⃣ Find your API details** | In CodebaseHQ, open your profile page and find **API credentials**. If there's no API key there, turn on API access on your profile first. Keep this tab open. |
+| **2️⃣ Find your API details** | In CodebaseHQ, open your profile page and find **API credentials**. Just below the key it says whether API access is enabled: if it isn't, turn it on, or the key won't work. Keep this tab open. |
 | **3️⃣ Install** | Double-click `codebasehq.mcpb`. Claude Desktop opens and asks to install **CodebaseHQ**. It warns that the developer is unverified: that's expected for this extension and safe to accept ([why?](#-questions)). Click **Install**. |
 | **4️⃣ Fill in the form** | **Account:** the first part of your CodebaseHQ address (for `example.codebasehq.com`, type `example`).<br>**API username** and **API key:** copy them from step 2. The username works with or without the account in front (`jane-smith` or `example/jane-smith`). |
 
@@ -79,7 +79,7 @@ The <b>latest</b> badge at the top of this page shows the newest version, and <a
 <details>
 <summary><b>It's not working</b></summary>
 <br>
-Check the three details in the form first: in Claude Desktop, open <b>Settings</b> and find <b>CodebaseHQ</b> under extensions. Most problems are a typo in the account name or a key copied with a missing character. If Claude says CodebaseHQ refused access (an error 401 or "access denied"), check that API access is turned on in your CodebaseHQ profile, and that you have the latest version (see above). If it's still stuck, ask whoever shared this with you (and never send them your API key).
+Check the three details in the form first: in Claude Desktop, open <b>Settings</b> and find <b>CodebaseHQ</b> under extensions. Most problems are a typo in the account name or a key copied with a missing character. If Claude says CodebaseHQ refused access (an error 401 or "access denied"), check that your CodebaseHQ profile says API access is enabled (just below the API key), and that you have the latest version (see above). If it's still stuck, ask whoever shared this with you (and never send them your API key).
 </details>
 
 ---
