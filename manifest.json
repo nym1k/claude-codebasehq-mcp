@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "codebasehq",
   "display_name": "CodebaseHQ",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Read and update CodebaseHQ tickets: list, read, create, add notes, change status, assign.",
   "author": {
     "name": "Ross King"
@@ -12,7 +12,12 @@
     "entry_point": "src/mcpb_main.py",
     "mcp_config": {
       "command": "uv",
-      "args": ["run", "--directory", "${__dirname}", "src/mcpb_main.py"],
+      "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "src/mcpb_main.py"
+      ],
       "env": {
         "CODEBASE_ACCOUNT": "${user_config.account}",
         "CODEBASE_USERNAME": "${user_config.username}",
@@ -30,7 +35,7 @@
     "username": {
       "type": "string",
       "title": "API username",
-      "description": "From your CodebaseHQ profile page, API credentials section.",
+      "description": "From your CodebaseHQ profile page, API credentials section. Either form works: jane-smith or example/jane-smith.",
       "required": true
     },
     "api_key": {
@@ -42,7 +47,10 @@
     }
   },
   "compatibility": {
-    "platforms": ["darwin", "win32"],
+    "platforms": [
+      "darwin",
+      "win32"
+    ],
     "runtimes": {
       "python": ">=3.10"
     }

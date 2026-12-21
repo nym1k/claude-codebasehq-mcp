@@ -38,9 +38,9 @@ No coding, no terminal, nothing else to install. Takes about two minutes.
 | | |
 |---|---|
 | **1️⃣ Download** | Click the orange **Download** button above. You get a file called `codebasehq.mcpb`. |
-| **2️⃣ Find your API details** | In CodebaseHQ, open your profile page and find **API credentials**. Keep this tab open. |
-| **3️⃣ Install** | Double-click `codebasehq.mcpb`. Claude Desktop opens and asks to install **CodebaseHQ**: click **Install**. |
-| **4️⃣ Fill in the form** | **Account:** the first part of your CodebaseHQ address (for `example.codebasehq.com`, type `example`).<br>**API username** and **API key:** copy them from step 2. |
+| **2️⃣ Find your API details** | In CodebaseHQ, open your profile page and find **API credentials**. If there's no API key there, turn on API access on your profile first. Keep this tab open. |
+| **3️⃣ Install** | Double-click `codebasehq.mcpb`. Claude Desktop opens and asks to install **CodebaseHQ**. It warns that the developer is unverified: that's expected for this extension and safe to accept ([why?](#-questions)). Click **Install**. |
+| **4️⃣ Fill in the form** | **Account:** the first part of your CodebaseHQ address (for `example.codebasehq.com`, type `example`).<br>**API username** and **API key:** copy them from step 2. The username works with or without the account in front (`jane-smith` or `example/jane-smith`). |
 
 🎉 **That's it.** Start a new chat and ask *"list my CodebaseHQ projects"* to check it's working. The very first time can take a little longer while it gets ready.
 
@@ -55,7 +55,7 @@ Your key is stored by Claude Desktop on your own computer and is only ever sent 
 <details>
 <summary><b>Why does Claude Desktop say "unknown developer"?</b></summary>
 <br>
-Claude Desktop shows that for any extension that hasn't been signed with a paid publisher certificate, and this one hasn't. It's a reminder to install extensions only from people you trust, not a sign that anything is wrong. Download it from this page and you're getting the real thing.
+Claude Desktop shows that warning for any extension that hasn't been signed with a paid publisher certificate, and this one hasn't. It's a reminder to install extensions only from people you trust, not a sign that anything is wrong.<br><br>It's safe to install: all of its code is public on this page, it only talks to CodebaseHQ, and it only reads or changes tickets when you ask Claude to and approve the request. Download it from this page and you're getting the real thing.
 </details>
 
 <details>
@@ -79,7 +79,7 @@ The <b>latest</b> badge at the top of this page shows the newest version, and <a
 <details>
 <summary><b>It's not working</b></summary>
 <br>
-Check the three details in the form first: in Claude Desktop, open <b>Settings</b> and find <b>CodebaseHQ</b> under extensions. Most problems are a typo in the account name or a key copied with a missing character. If it's still stuck, ask whoever shared this with you (and never send them your API key).
+Check the three details in the form first: in Claude Desktop, open <b>Settings</b> and find <b>CodebaseHQ</b> under extensions. Most problems are a typo in the account name or a key copied with a missing character. If Claude says CodebaseHQ refused access (an error 401 or "access denied"), check that API access is turned on in your CodebaseHQ profile, and that you have the latest version (see above). If it's still stuck, ask whoever shared this with you (and never send them your API key).
 </details>
 
 ---
